@@ -71,5 +71,8 @@
                                      (toko-ade-session-completion-candidates) nil t prefix)))
         (delete-region start end) (insert choice))))))
 
+(with-eval-after-load 'toko-thread
+  (define-key toko-thread-compose-mode-map (kbd "M-TAB") #'toko-ade-session-complete-at-point))
+
 (provide 'toko-ade-session-prompts)
 ;;; toko-ade-session-prompts.el ends here

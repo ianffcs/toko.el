@@ -2,10 +2,15 @@
 
 (require 'cl-lib)
 (require 'toko-thread)
+(require 'toko-agent)
 
 (defgroup toko-ade-session nil "Toko agent session workbench." :group 'toko)
 (defcustom toko-ade-session-growth-threshold 24000
-  "Estimated tokens at which to warn about conversation growth." :type 'integer)
+  "Estimated tokens at which to warn about conversation growth." :type 'integer :group 'toko-ade-session)
+(defcustom toko-ade-session-model-capacities nil
+  "Optional alist of (MODEL . TOKENS) capacity values maintained by the operator.
+A model without a configured value is reported as unknown."
+  :type '(alist :key-type string :value-type integer) :group 'toko-ade-session)
 (defcustom toko-ade-session-private-patterns
   '("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[[:alpha:]]\\{2,\\}\\b"
     "\\b\\(?:sk-[A-Za-z0-9_-]\\{12,\\}\\|gh[pousr]_[A-Za-z0-9_]+\\)\\b"
@@ -16,33 +21,34 @@
   "Estimate tokens in TEXT with the rough four characters per token rule."
   (ceiling (/ (float (length (or text ""))) 4)))
 
-(defun toko-ade-session-context (card)
-  "Return a context breakdown plist for CARD's current conversation."
-  (let* ((ids (toko-thread-path card))
-         (messages (toko-thread-messages ids))
-         (rows (mapcar (lambda (m)
-                         (list :card (plist-get m :id)
-                               :title (plist-get m :title)
-                               :role (plist-get m :role)
-                               :characters (length (or (plist-get m :body) ""))
-                               :tokens (toko-ade-session--tokens (plist-get m :body))))
-                       messages))
-         (chars (apply #'+ (mapcar (lambda (r) (plist-get r :characters)) rows)))
-         (tokens (apply #'+ (mapcar (lambda (r) (plist-get r :tokens)) rows))))
-    (list :card card :messages rows :count (length rows) :characters chars
-          :tokens tokens :growth-warning (> tokens toko-ade-session-growth-threshold))))
+(defun toko-ade-session-context (card &optional context model)
+  "Return exact prompt metrics for CARD and CONTEXT, with MODEL capacity if known."
+  (let* ((context (or context 'chain))
+         (prompt (toko-agent-context-prompt card context))
+         (tokens (toko-ade-session--tokens prompt))
+         (capacity (and model (cdr (assoc model toko-ade-session-model-capacities)))))
+    (list :card card :context context :model model :prompt prompt
+          :messages (mapcar (lambda (id)
+                              (let ((m (toko-card id)))
+                                (list :card id :title (plist-get m :title)
+                                      :role (or (plist-get (toko-thread-row id) :role) "question"))))
+                            (toko-agent--context-cards card context))
+          :count (length (toko-agent--context-cards card context))
+          :characters (length prompt) :tokens tokens :capacity capacity
+          :growth-warning (> tokens toko-ade-session-growth-threshold)
+          :capacity-warning (and capacity (>= tokens capacity)))))
 
-(defun toko-ade-session-context-preview (card)
-  "Return a reviewable text preview of CARD's conversation context."
-  (let ((ctx (toko-ade-session-context card)))
-    (concat (format "Context: %d messages · %d chars · ~%d tokens%s\n\n"
-                    (plist-get ctx :count) (plist-get ctx :characters)
-                    (plist-get ctx :tokens)
+(defun toko-ade-session-context-preview (card &optional context model)
+  "Return a preview of the exact Toko send payload for CARD and CONTEXT."
+  (let* ((ctx (toko-ade-session-context card context model))
+         (prompt (plist-get ctx :prompt))
+         (capacity (plist-get ctx :capacity)))
+    (concat (format "Send context: %s · %d messages · %d chars · ~%d tokens · model %s · capacity %s%s\n\n"
+                    (plist-get ctx :context) (plist-get ctx :count)
+                    (plist-get ctx :characters) (plist-get ctx :tokens)
+                    (or model "unspecified") (if capacity (number-to-string capacity) "unknown")
                     (if (plist-get ctx :growth-warning) " · growth warning" ""))
-            (mapconcat (lambda (id)
-                         (let ((m (toko-card id)))
-                           (format "## %s\n%s" (plist-get m :title) (plist-get m :body))))
-                       (toko-thread-path card) "\n\n"))))
+            prompt)))
 
 (defun toko-ade-session-privacy-flags (text)
   "Return likely sensitive substrings found in TEXT, without changing it."
@@ -56,12 +62,12 @@
           (push (match-string-no-properties 0) found)))))
     (delete-dups (nreverse found))))
 
-(defun toko-ade-session-privacy-preview (card)
+(defun toko-ade-session-privacy-preview (card &optional context model)
   "Show the context preview and identify likely sensitive text."
   (interactive (list (or (and (derived-mode-p 'toko-thread-mode)
                               (toko-thread--card-at))
                          (read-string "Card ID: "))))
-  (let* ((text (toko-ade-session-context-preview card))
+  (let* ((text (toko-ade-session-context-preview card context model))
          (flags (toko-ade-session-privacy-flags text)))
     (with-current-buffer (get-buffer-create "*Toko session context*")
       (let ((inhibit-read-only t))
