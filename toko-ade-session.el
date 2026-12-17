@@ -24,8 +24,9 @@
   (let* ((preview (toko-ade-session-context-preview card))
          (buf (get-buffer-create "*Toko compaction review*")))
     (with-current-buffer buf
-      (erase-buffer)
-      (insert "Review the conversation, then enter a concise summary below.\n\n" preview)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert "Review the conversation, then enter a concise summary below.\n\n" preview))
       (special-mode))
     (display-buffer buf)
     (let ((summary (read-string "Reviewed compact summary: ")))

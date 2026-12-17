@@ -36,6 +36,27 @@
         (should (eq 'org (plist-get (toko-card note) :format)))
         (should (string-match-p "Open questions" (plist-get (toko-card note) :body)))))))
 
+(ert-deftest toko-ade-session-compaction-review-can-be-reused ()
+  (toko-test--with-db
+    (let* ((question (toko-card-create :title "Question" :body "Preserve the decision"))
+           (answers '("First reviewed summary" "Second reviewed summary"))
+           first second)
+      (toko-thread-add question nil "question")
+      (unwind-protect
+          (cl-letf (((symbol-function 'read-string)
+                     (lambda (&rest _)
+                       (prog1 (car answers) (setq answers (cdr answers)))))
+                    ((symbol-function 'display-buffer) #'ignore))
+            (setq first (toko-ade-session-compact question)
+                  second (toko-ade-session-compact question)))
+        (when (get-buffer "*Toko compaction review*")
+          (kill-buffer "*Toko compaction review*")))
+      (should-not (equal first second))
+      (should (equal question (toko-thread-parent first)))
+      (should (equal question (toko-thread-parent second)))
+      (should (string-match-p "First reviewed summary" (plist-get (toko-card first) :body)))
+      (should (string-match-p "Second reviewed summary" (plist-get (toko-card second) :body))))))
+
 (ert-deftest toko-ade-session-inspect-actions-uses-thread-changes-and-provider-transcript ()
   (toko-test--with-db
     (let* ((question (toko-card-create :title "Question" :body "Inspect the run"))
