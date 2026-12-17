@@ -31,7 +31,9 @@ A model without a configured value is reported as unknown."
           :messages (mapcar (lambda (id)
                               (let ((m (toko-card id)))
                                 (list :card id :title (plist-get m :title)
-                                      :role (or (plist-get (toko-thread-row id) :role) "question"))))
+                                      :role (or (plist-get (toko-thread-row id) :role) "question")
+                                      :tokens (toko-ade-session--tokens
+                                               (toko-agent-prompt (toko-card id))))))
                             (toko-agent--context-cards card context))
           :count (length (toko-agent--context-cards card context))
           :characters (length prompt) :tokens tokens :capacity capacity
