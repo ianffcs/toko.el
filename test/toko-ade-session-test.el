@@ -3,6 +3,9 @@
 (require 'ert)
 (require 'toko-test (expand-file-name "toko-test" (file-name-directory (macroexp-file-name))))
 (require 'toko-queue)
+(require 'toko-herdr-agent)
+(require 'toko-ui)
+(require 'toko-remind)
 (require 'toko-ade-session)
 
 (ert-deftest toko-ade-session-context-breakdown-and-warning ()
@@ -34,3 +37,32 @@
 
 (provide 'toko-ade-session-test)
 ;;; toko-ade-session-test.el ends here
+
+(ert-deftest toko-ade-session-multiple-questions-are-prepared-not-sent ()
+  (let ((buffer (get-buffer-create "*toko reply*"))
+        (answers '("First?" "Second?" "")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'toko-thread) (lambda (_) nil))
+                  ((symbol-function 'toko-thread-reply) (lambda () nil))
+                  ((symbol-function 'read-string) (lambda (&rest _) (prog1 (car answers) (setq answers (cdr answers)))))
+                  ((symbol-function 'toko-thread-send) (lambda () (ert-fail "must not send"))))
+          (with-current-buffer buffer (erase-buffer))
+          (toko-ade-session-ask-questions "thread")
+          (with-current-buffer buffer
+            (should (string-match-p "First?" (buffer-string)))
+            (should (string-match-p "Second?" (buffer-string)))))
+      (kill-buffer buffer))))
+
+(ert-deftest toko-ade-session-quoted-reply-is-prepared-not-sent ()
+  (let ((buffer (get-buffer-create "*toko reply*")))
+    (unwind-protect
+        (cl-letf (((symbol-function 'toko-card) (lambda (_) '(:title "Claim" :body "Quoted statement")))
+                  ((symbol-function 'toko-thread) (lambda (_) nil))
+                  ((symbol-function 'toko-thread-reply) (lambda () nil))
+                  ((symbol-function 'toko-thread-send) (lambda () (ert-fail "must not send"))))
+          (with-current-buffer buffer (erase-buffer))
+          (toko-ade-session-quoted-reply "thread" "quoted")
+          (with-current-buffer buffer
+            (should (string-match-p (regexp-quote "#+begin_quote") (buffer-string)))
+            (should (string-match-p "Quoted statement" (buffer-string)))))
+      (kill-buffer buffer))))

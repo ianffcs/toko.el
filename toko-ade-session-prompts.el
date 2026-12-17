@@ -21,6 +21,31 @@
     (toko-thread-reply)
     (with-current-buffer "*toko reply*" (insert body))))
 
+(defun toko-ade-session-ask-questions (card)
+  "Prepare several questions as one editable follow-up in CARD's thread."
+  (interactive (list (read-string "Thread card ID: ")))
+  (let (questions question)
+    (while (not (string-empty-p (setq question (read-string "Question (empty to finish): "))))
+      (push question questions))
+    (unless questions (user-error "Enter at least one question"))
+    (toko-thread card)
+    (toko-thread-reply)
+    (with-current-buffer "*toko reply*"
+      (insert "Questions for this session:\n\n"
+              (mapconcat (lambda (q) (concat "- " q)) (nreverse questions) "\n")))))
+
+(defun toko-ade-session-quoted-reply (card quote-card)
+  "Prepare a reply in CARD's thread that quotes QUOTE-CARD."
+  (interactive (list (read-string "Thread card ID: ") (read-string "Message to quote: ")))
+  (let* ((message (toko-card quote-card))
+         (body (plist-get message :body)))
+    (unless message (user-error "Unknown message card: %s" quote-card))
+    (toko-thread card)
+    (toko-thread-reply)
+    (with-current-buffer "*toko reply*"
+      (insert (format "Replying to %s:\n\n#+begin_quote\n%s\n#+end_quote\n\n"
+                      (plist-get message :title) body)))))
+
 (defun toko-ade-session-completion-candidates ()
   "Return agent and skill completion candidates using Toko's installed catalogues."
   (append (mapcar (lambda (a) (concat "@" (car a))) (toko-agent-list))

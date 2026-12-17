@@ -51,7 +51,8 @@
                   (format "Session %s: " card)
                   '("Open conversation" "Context breakdown" "Privacy preview"
                     "Growth warning" "Compare branches" "Compaction note"
-                    "Handoff note" "Reusable prompt starter" "Rewind / fork") nil t)))
+                    "Handoff note" "Reusable prompt starter" "Ask multiple questions"
+                    "Quoted reply" "Rewind / fork") nil t)))
     (pcase action
       ("Open conversation" (toko-thread card))
       ("Context breakdown"
@@ -69,6 +70,8 @@
       ("Compaction note" (toko-ade-session-compact card))
       ("Handoff note" (toko-ade-session-handoff card))
       ("Reusable prompt starter" (toko-ade-session-prompt-starter card))
+      ("Ask multiple questions" (toko-ade-session-ask-questions card))
+      ("Quoted reply" (toko-ade-session-quoted-reply card (read-string "Message card ID to quote: ")))
       (_ (toko-ade-session-rewind card)))))
 
 (provide 'toko-ade-session)
