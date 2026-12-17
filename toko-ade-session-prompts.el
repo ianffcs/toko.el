@@ -4,6 +4,7 @@
 (require 'toko-agent)
 (require 'toko-library)
 (require 'toko-thread)
+(defvar toko-agent-skills nil "Optional configured agent skill names.")
 
 (defcustom toko-ade-session-starters
   '(("Summarize" . "Summarize the conversation so far. Preserve decisions, open questions, and next actions.")
@@ -47,22 +48,28 @@
                       (plist-get message :title) body)))))
 
 (defun toko-ade-session-completion-candidates ()
-  "Return agent and skill completion candidates using Toko's installed catalogues."
+  "Return agent, skill and file token candidates from local Toko sources."
   (append (mapcar (lambda (a) (concat "@" (car a))) (toko-agent-list))
           (when (boundp 'toko-agent-skills)
-            (mapcar (lambda (s) (concat "/" s)) toko-agent-skills))))
+            (mapcar (lambda (s) (concat "/" s)) toko-agent-skills))
+          (when (boundp 'toko-skills)
+            (mapcar (lambda (s) (concat "/" s)) toko-skills))))
 
 (defun toko-ade-session-complete-at-point ()
-  "Complete an @agent or /skill token at point."
+  "Complete an @agent, /skill or file: token at point."
   (interactive)
-  (let* ((bounds (bounds-of-thing-at-point 'symbol))
-         (start (or (car bounds) (point)))
-         (end (or (cdr bounds) (point)))
+  (let* ((end (point))
+         (start (save-excursion
+                  (skip-chars-backward "A-Za-z0-9_./@:-") (point)))
          (prefix (buffer-substring-no-properties start end)))
-    (when (or (string-prefix-p "@" prefix) (string-prefix-p "/" prefix))
+    (cond
+     ((string-prefix-p "file:" prefix)
+      (let ((file (read-file-name "File: " default-directory nil t (substring prefix 5))))
+        (delete-region start end) (insert (concat "file:" file))))
+     ((or (string-prefix-p "@" prefix) (string-prefix-p "/" prefix))
       (let ((choice (completing-read "Agent or skill: "
                                      (toko-ade-session-completion-candidates) nil t prefix)))
-        (delete-region start end) (insert choice)))))
+        (delete-region start end) (insert choice))))))
 
 (provide 'toko-ade-session-prompts)
 ;;; toko-ade-session-prompts.el ends here

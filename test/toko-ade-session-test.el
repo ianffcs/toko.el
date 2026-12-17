@@ -66,3 +66,32 @@
             (should (string-match-p (regexp-quote "#+begin_quote") (buffer-string)))
             (should (string-match-p "Quoted statement" (buffer-string)))))
       (kill-buffer buffer))))
+
+(ert-deftest toko-ade-session-privacy-preview-plain-text-works-without-matches ()
+  (toko-test--with-db
+    (let ((q (toko-card-create :title "Ordinary" :body "hello")))
+      (toko-thread-add q nil "question")
+      (let ((buf (toko-ade-session-privacy-preview q)))
+        (with-current-buffer buf
+          (should (string-match-p "no likely secrets found" (buffer-string))))))))
+
+(ert-deftest toko-ade-session-completion-recognizes-at-agent-and-file-tokens ()
+  (let ((toko-agents '(("example" :kind plain)))
+        (toko-agent-skills '("review"))
+)
+    (with-temp-buffer
+      (org-mode)
+      (insert "@ex")
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_ candidates &rest _) (should (member "@example" candidates)) "@example")))
+        (toko-ade-session-complete-at-point))
+      (should (equal (buffer-string) "@example"))
+      (erase-buffer) (insert "/rev")
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_ candidates &rest _) (should (member "/review" candidates)) "/review")))
+        (toko-ade-session-complete-at-point))
+      (should (equal (buffer-string) "/review"))
+      (erase-buffer) (insert "file:read")
+      (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) "/tmp/readme.org")))
+        (toko-ade-session-complete-at-point))
+      (should (equal (buffer-string) "file:/tmp/readme.org")))))

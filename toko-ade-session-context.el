@@ -68,7 +68,7 @@
         (erase-buffer)
         (insert text "\n\nPrivacy scan: "
                 (if flags (format "%d likely sensitive match(es)" (length flags)) "no likely secrets found")
-                (when flags (concat "\n" (mapconcat (lambda (x) (concat "• " x)) flags "\n")))
+                (if flags (concat "\n" (mapconcat (lambda (x) (concat "• " x)) flags "\n")) "")
                 "\n\nThis is a local preview. Nothing has been sent.")
         (special-mode))
       (pop-to-buffer (current-buffer)))))
