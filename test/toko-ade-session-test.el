@@ -36,6 +36,30 @@
         (should (eq 'org (plist-get (toko-card note) :format)))
         (should (string-match-p "Open questions" (plist-get (toko-card note) :body)))))))
 
+(ert-deftest toko-ade-session-inspect-actions-uses-thread-changes-and-provider-transcript ()
+  (toko-test--with-db
+    (let* ((question (toko-card-create :title "Question" :body "Inspect the run"))
+           (answer (toko-card-create :title "Answer" :body "Done"))
+           (transcript (expand-file-name "agent-session.jsonl" toko-directory)))
+      (toko-thread-add question nil "question")
+      (toko-thread-add answer question "answer" "claude" "session-123")
+      (toko--exec "INSERT INTO changes (card, dir, before, after, files) VALUES (?, ?, ?, ?, ?)"
+                  (list answer "/tmp/project" (make-string 40 ?a) (make-string 40 ?b) 2))
+      (with-temp-file transcript
+        (insert "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"/tmp/private.txt\"}}]}}\n"
+                "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"bash\",\"input\":{\"command\":\"echo token=supersecretvalue\"}}]}}\n"))
+      (let ((buffer (cl-letf (((symbol-function 'toko-agent--session-file)
+                               (lambda (_kind _session) transcript))
+                             ((symbol-function 'completing-read)
+                              (lambda (_prompt &rest _) "Inspect actions")))
+                      (toko-ade-session answer))))
+        (with-current-buffer buffer
+          (should (string-match-p "2 file(s) changed" (buffer-string)))
+          (should (string-match-p "Review recorded file diff" (buffer-string)))
+          (should (string-match-p "Read private.txt" (buffer-string)))
+          (should (string-match-p "\[REDACTED\]" (buffer-string)))
+          (should-not (string-match-p "supersecretvalue" (buffer-string))))))))
+
 (provide 'toko-ade-session-test)
 ;;; toko-ade-session-test.el ends here
 

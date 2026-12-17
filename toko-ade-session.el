@@ -4,6 +4,7 @@
 (require 'toko-agent)
 (require 'toko)
 (require 'toko-ade-session-context)
+(require 'toko-ade-session-actions)
 (require 'toko-ade-session-prompts)
 
 (defun toko-ade-session--note (card title prompt)
@@ -74,7 +75,7 @@
          (action (completing-read
                   (format "Session %s: " card)
                   '("Open conversation" "Context breakdown" "Privacy preview"
-                    "Growth warning" "Compare branches" "Compaction note"
+                    "Inspect actions" "Growth warning" "Compare branches" "Compaction note"
                     "Handoff note" "Reusable prompt starter" "Ask multiple questions"
                     "Quoted reply" "Add attachment" "Rewind / fork") nil t)))
     (pcase action
@@ -91,6 +92,7 @@
        (toko-ade-session-privacy-preview
         card (intern (completing-read "Send context: " '("card" "exchange" "chain") nil t))
         (read-string "Model (capacity unknown unless configured): ")))
+      ("Inspect actions" (toko-ade-session-inspect-actions card))
       ("Growth warning"
        (let* ((context (intern (completing-read "Send context: " '("card" "exchange" "chain") nil t)))
               (model (read-string "Model (capacity unknown unless configured): "))
